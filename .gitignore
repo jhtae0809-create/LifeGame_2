@@ -19,3 +19,8 @@ eval/messages.csv
 eval/results.json
 eval/report.md
 report/*.pdf
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk

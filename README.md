@@ -110,7 +110,7 @@ tests/                   offline tests (fake Telegram, no real API)
 - **Night diary**: Sonnet 4.6, because it is one call a day and the writing quality shows. It only gets the
   log and the numbers Python already computed.
 - **Why Haiku for the rest**: about 80 calls a day, each must answer in a second or two, and the task is short
-  classification. The whole week cost $1.03 for 393 calls.
+  classification. The whole week cost $1.12 for 417 calls.
 
 ## Integrations
 
@@ -137,7 +137,7 @@ Claude Code session logs · Obsidian vault (plain Markdown files) · macOS `say`
 - Claude Code tracking reads session time and folder name only, never the text.
 - The sponsored line is picked by Python keyword match on this Mac. No chat text or calendar title goes to
   the shop or to the AI; the shop only gets impression counts. No match, no ad.
-- Cost: $1.03 for 393 calls over five days (Haiku 379 calls / $0.90, Sonnet 14 calls / $0.13).
+- Cost: $1.12 for 417 calls over five days (Haiku 401 calls / $0.96, Sonnet 16 calls / $0.16).
 
 ## Evaluation
 
