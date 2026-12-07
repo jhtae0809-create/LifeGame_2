@@ -1,0 +1,13 @@
+python-telegram-bot>=21
+python-dotenv
+PyYAML
+anthropic
+fastapi
+uvicorn
+pillow
+python-multipart
+httpx
+recurring-ical-events   # 캘린더 반복 일정 펼치기 (icalendar 포함)
+google-api-python-client
+google-auth-oauthlib
+mcp>=2

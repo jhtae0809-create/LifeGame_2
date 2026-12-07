@@ -1,0 +1,21 @@
+.env
+.venv/
+.launchd.*.log
+__pycache__/
+*.pyc
+.DS_Store
+google_oauth.json
+google_token.json
+.backup/
+
+# personal data and local notes (public repo)
+Claude/
+.audio/
+.vscode/
+.mcp.json
+PLAN.md
+FINAL_REPORT_OUTLINE.md
+eval/messages.csv
+eval/results.json
+eval/report.md
+report/*.pdf

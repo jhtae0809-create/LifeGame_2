@@ -1,0 +1,220 @@
+# LifeGame settings. Single source for paths, stat schema, and the XP formula.
+paths:
+  vault: /Users/jhtae/ObsidianBraincells
+  log_dir: /Users/jhtae/ObsidianBraincells/LifeGame_v2/logs        # raw Telegram logs
+  dailynotes: /Users/jhtae/ObsidianBraincells/Dailynotes        # the vault daily notes (Obsidian Daily notes folder, DailyTemplate.md); only the diary block is written
+  status_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/{LifeGame} Status.md  # rendered status window
+  stats_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/stats.json             # source of truth
+  ledger_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/xp_ledger.jsonl       # XP ledger (append-only)
+
+# Stat schema. base = XP at intensity 1 and time factor 1.
+stats:
+  Intelligence: { emoji: "🧠", base: 10 }
+  Diligence:    { emoji: "📋", base: 10 }
+  Fitness:      { emoji: "💪", base: 10 }
+  Mental:       { emoji: "🔥", base: 10 }
+  Social:       { emoji: "🤝", base: 10 }
+  Self-Care:    { emoji: "🌱", base: 10 }   # grows by keeping routines (bedtime, meals)
+
+# XP formula: XP = base[stat] × intensity(1-5) × time factor
+#   time factor = sqrt(1 + (minutes/60) × time_factor_per_hour)
+#   (longer is more, with diminishing returns: 1h = 1.41x, 5.5h = 2.55x)
+xp:
+  time_factor_per_hour: 1.0
+
+# Boss fight: a big one-off event like a presentation, exam, or interview (LLM judges, Python multiplies)
+boss:
+  multiplier: 3
+
+# Level curve: XP needed for the next level = round(base × level^exponent)
+level_curve:
+  type: power
+  base: 100
+  exponent: 1.5
+
+# Player level: the same kind of curve applied to the total XP of all stats
+player_curve:
+  base: 300
+  exponent: 1.5
+
+# Model for activity classification (light and frequent, so Haiku)
+classify:
+  model: claude-haiku-4-5
+  # Second opinion when Haiku says "not an activity" or finds no stat (a few cents a day at most)
+  check_model: claude-sonnet-4-6
+
+# Nightly diary (writing quality matters, so Sonnet)
+diary:
+  model: claude-sonnet-4-6
+
+# Daily routine quests (deadline-based reward and penalty)
+#   When a completion message arrives, it is compared with the deadline:
+#   - on time or early: reward_xp + min(early_bonus_cap, early_bonus_per_hour × hours early)
+#   - late: -min(penalty_cap, penalty_per_hour × hours late)  (stat XP goes down, can level down)
+#   After the deadline the reminder sends a nag (up to nag_max times, 60 min apart)
+#   assign: at this time the reminder sends the quest (checked every 15 min)
+#   tiers: reward by minutes since assign. Past the last tier the quest fails automatically (fail_xp).
+#   Routines without tiers (Bedtime) use early bonus / late penalty instead.
+routines:
+  Wake-up:
+    unlock_level: 4          # unlocks at Lv.4 (no quest at all before that)
+    emoji: "⏰"
+    stat: Self-Care
+    assign: "09:00"
+    deadline: "10:30"
+    desc: "Declare you are up (e.g. woke up / good morning / I'm up)"
+    reward_xp: 15
+    tiers: [{within: 30, xp: 15}, {within: 60, xp: 10}, {within: 90, xp: 5}]
+    fail_xp: -15
+  Bedtime:
+    unlock_level: 1          # from the start: bonus for going to bed early, nags from Lv.4 (quests_from)
+    emoji: "😴"
+    stat: Self-Care
+    deadline: "01:00"
+    desc: "Declare you are going to bed (e.g. going to sleep / good night)"
+    reward_xp: 30
+    early_bonus_per_hour: 5
+    early_bonus_cap: 15
+    penalty_per_hour: 0      # no penalty for staying up (early bonus only)
+    penalty_cap: 0
+    nag_max: 1               # at most one nag
+    expire_after_hours: 5    # close the round quietly 5h after the deadline (0 XP, no message)
+
+# ── Progression (onboarding) ─────────────────────────────────────
+#  Lv.1-3 = "zero pressure": no quests, penalties, fines, or nags.
+#  Logging just adds XP. Features unlock one by one as you level up.
+progression:
+  quests_from: 4        # routine quests start at this level (before it: no assign, settle, or nag)
+  penalties_from: 6     # penalties (negative XP) start at this level. Before it, a fail is 0 XP
+
+unlocks:
+  features:
+    # Lv.1-3: no limits. /status, logging, diary
+    eat: 5
+    kcal: 5
+    fix: 5
+    daily: 7
+    pool: 8
+    quest: 8
+    titles: 9
+    shop: 9
+    buy: 9
+    wallet: 9
+    pass: 9
+    weekly: 10
+    main: 10
+    money: 10
+    spend: 10
+    income: 10
+    asset: 10
+
+# Calorie tracking for bulking: food mention → LLM estimates kcal → daily total
+#   Nightly: goal met → Fitness +reward / short → -min(cap, per_100kcal × shortfall/100)
+#   Estimated weight change = (intake - goal) / 7700 kcal per kg (just for fun)
+nutrition:
+  daily_target_kcal: 2200
+  stat: Fitness
+  reward_xp: 20
+  penalty_per_100kcal: 3
+  penalty_cap: 30              # penalty cap (user request)
+calorie_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/calories.jsonl
+
+# Money tracking (0 LLM tokens: commands + Python only)
+#   /spend amount memo · /income amount memo · /asset set total · /money summary
+finance_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/finance.jsonl
+
+# To-do list: not a quest. No XP, penalty, or nag (0 LLM tokens).
+#   briefing_hour: the bot sends the morning briefing (schedule, to-dos, interests + audio) once after this hour
+todo_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/todo.json
+briefing_hour: 9
+
+# Hourly check-in: "What are you up to?" so you don't forget to log. Not a quest.
+#   hours: [start, end) · skipped if you just logged · unread older check-ins are deleted
+nudge:
+  hours: [9, 24]
+  skip_if_logged_within_min: 45
+
+# Quest board (daily quests, sessions) + wallet (gold)
+board_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/board.json
+wallet_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/wallet.json
+
+# Economy: level up → gold, spend it on real-life rewards in the shop
+economy:
+  gold_per_stat_level: 50
+  gold_per_player_level: 200
+shop:
+  Daily Quest Pass: 300
+  Game (30m): 150
+  Netflix (1h): 200
+  Steak Party: 1000
+
+# User settings (name, mode, tutorial progress)
+settings_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/settings.json
+# v2: outside data events (sleep, payments, places) / AI call cost log
+events_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/events.jsonl
+# iPhone Shortcuts drop JSON files here (sleep, app open/close; payment files are ignored for now). The bot reads them every minute.
+inbox_dir: ~/Library/Mobile Documents/com~apple~CloudDocs/LifeGame/inbox
+# bot and nightly stamp this; processor/heartbeat.py reads it once a day
+heartbeat_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/heartbeat.json
+cost_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/ai_cost.jsonl
+
+# Early warnings (reminder runs every 5 min)
+#   deadline type (Bedtime): warn [60,30,15,5] min before the deadline
+#   tier type (Wake-up): warn [15,5] min before the reward drops, [30,15,5] min before failing
+warnings:
+  deadline: [60, 30, 15, 5]
+  tier: [15, 5]
+  fail: [30, 15, 5]
+
+# Appeals: once per quest per day, up to 50% off (LLM judges if the excuse is fair)
+pardon_max_percent: 50
+
+# Routine streaks: bonus_percent% more reward after bonus_at days in a row,
+#   gold at gold_at days. A fail (late penalty or auto-fail) resets it to 0.
+streaks:
+  bonus_at: 3
+  bonus_percent: 50
+  gold_at: 7
+  gold_amount: 100
+
+# Titles (permanent) + dynamic stats (rare: opens after threshold hits, at most max_stats)
+titles_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/titles.json
+dynamic_stats_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/dynamic_stats.json
+dynamic_stats:
+  threshold: 2
+  max_stats: 4
+
+# Main quest (long-term goal) completion reward
+main_quest_xp: 200
+
+# Sudden quests: random offers from a pool (reminder checks every 5 min)
+#   Not before the wake-up routine is done, and spaced apart so they don't bunch up.
+#   Accept within accept_window_min. Completion counts only with a proof photo.
+sudden:
+  pool_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/sudden_pool.json
+  max_per_day: 3           # daily cap
+  offer_probability: 0.08  # chance every 5 min
+  active_hours: [9, 22]    # hours when offers can happen
+  min_gap_hours: 2.5       # minimum gap between offers
+  accept_window_min: 15    # offer expires if not accepted in time
+  xp_multiplier: 2         # reward multiplier when accepted
+
+# Typing effect: the reply fills in like typing, inside one message (edit-based, one notification)
+typing_effect:
+  enabled: true
+  delay_sec: 0.12     # pause between animated draft updates (at most 6, then the real message)
+
+# Quest settlement state (per day, idempotent)
+quest_state_file: /Users/jhtae/ObsidianBraincells/LifeGame_v2/quests.json
+
+# Plan vs actual: event type comes from keywords in the event title (no AI)
+plan_actual:
+  sleep_words: [sleep, bed]
+  workout_words: [gym, workout, run]
+  workout_stat: Fitness
+  work_words: [study, assignment, hw, homework, project, coding, code, work, essay, paper, exam, lab]
+  sleep_grace_min: 15     # going to bed this late still counts as kept
+  work_ok_ratio: 0.8      # working 80% of the planned time counts as kept
+
+# Calendar reminders before timed events (minutes)
+reminders_before_min: [60, 30]
