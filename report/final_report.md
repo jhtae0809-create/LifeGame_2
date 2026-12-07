@@ -21,7 +21,7 @@ Who may benefit:
 
 **What is new.** A game layer gives a reason to send that one message. An activity earns XP for a stat such as Fitness or Intelligence, quests have deadlines, and new features open as the level goes up. Each night the diary compares the calendar plan with what happened.
 
-**Where AI is used.** AI reads free-form messages. "had lunch with Sam then class till 3" holds two activities, a social stat, a meal, and a session start. A fixed parser would need hundreds of rules for this. Python handles anything that must give the same answer every time or that a user might want to cheat: XP, levels, streaks, minutes, and money.
+**Where AI is used.** AI reads free-form messages. "had lunch with Sam then class till 3" holds two activities, a social stat, a meal, and a session start. A fixed parser would likely need many rules for this. Python handles anything that must give the same answer every time or that a user might want to cheat: XP, levels, streaks, minutes, and money.
 
 Changes from the proposal:
 
@@ -32,28 +32,42 @@ Changes from the proposal:
 
 ## 2. Architecture
 
-Architecture: inputs, Claude steps (blue), Python steps (green), outputs
-
 ```mermaid
 flowchart LR
-  TG[Telegram message] --> AG[Agent router<br/>Haiku 4.5 + tools]
-  AG --> GW[Calendar write]
-  AG --> CL[Classifier<br/>Haiku, Sonnet check]
-  CL --> XP[XP, levels, quests,<br/>streaks]
-  XP --> RE[Telegram reply]
-  XP --> OB[Obsidian notes]
-  SC[iPhone Shortcut<br/>sleep to iCloud] --> PA[Plan vs. actual]
-  GC[Google Calendar] --> PA
-  ST[Screen Time,<br/>Claude Code logs] --> PA
-  PA --> DI[Night diary<br/>Sonnet 4.6]
-  DI --> OB
-  OB --> MCP[Read-only MCP]
-  NW[GitHub, Hacker News] --> BR[Briefing summary<br/>Haiku 4.5]
-  BR --> VO[Voice clip +<br/>sponsored line]
-  classDef ai fill:#dbe8ff,stroke:#4a6fa5
-  classDef py fill:#ddf3dd,stroke:#4a8a4a
-  class AG,CL,DI,BR ai
-  class XP,PA py
+  subgraph Inputs
+    TG[Telegram message]
+    SC[iPhone Shortcut<br/>sleep → iCloud inbox]
+    GC[Google Calendar]
+    ST[macOS Screen Time<br/>Biome]
+    CC[Claude Code<br/>session logs]
+    API[GitHub + Hacker News APIs]
+  end
+  subgraph AI["Claude (understands text only)"]
+    AG[Agent router<br/>Haiku 4.5 + tool use]
+    CL[Classifier<br/>Haiku 4.5 → Sonnet 4.6 check]
+    DI[Night diary<br/>Sonnet 4.6]
+    BR[Interest briefing<br/>Haiku 4.5]
+  end
+  subgraph PY["Python (all math and state)"]
+    XP[XP, levels, quests,<br/>streaks, gold]
+    PA[Plan vs actual]
+    SP[Sponsor match<br/>on-device keywords]
+  end
+  subgraph Outputs
+    OB[Obsidian notes<br/>logs + daily-note diary]
+    RE[Telegram replies]
+    VO[Voice briefing m4a]
+    GW[Google Calendar write]
+    MCP[Read-only MCP server]
+  end
+  TG --> AG --> CL --> XP --> RE
+  AG --> GW
+  SC & GC & ST & CC --> PA --> DI --> OB
+  API --> BR --> RE
+  BR --> VO
+  GC --> SP --> RE
+  XP --> OB
+  OB --> MCP
 ```
 
 Everything runs on my Mac as four launchd jobs.
@@ -98,7 +112,7 @@ The code is about 8,000 lines of Python: the bot, 25 processor modules, and the 
 
 Shops would pay for one line at the end of the morning briefing, marked "Sponsored". Python compares each shop's keywords with my interests, schedule, and to-dos on the Mac. It matches whole words, so "run" does not match "brunch". No match means no ad. No AI is involved, and a shop would get only impression counts from the event log.
 
-An earlier version gave XP for verified visits to a shop. I removed it because users could fake visits, and XP should come only from real activity.
+An earlier version gave XP for verified visits to a shop. I removed it because users could fake visits.
 
 ### Tutorial, unlocks, and MCP
 
@@ -141,9 +155,9 @@ A read-only MCP server gives Claude Desktop and Claude Code the same data: statu
 
 The prompts are rule lists with short examples next to the rules they explain. For example, the classifier prompt says a word that is only mentioned does not complete a quest, and gives "coded before lunch" as a case where the topic is coding and no lunch quest is done. Quest names, stat names, open sessions, and the current time are inserted each time, so the model picks from a closed list.
 
-Structured output (a Pydantic schema passed to `messages.parse`) means the reply always parses. The schema has a one-line `reason` field. It costs fewer tokens than a full chain of thought, and when a stat looks wrong I can read why the model chose it.
+Structured output (a Pydantic schema passed to `messages.parse`) means the reply always parses. The schema has a one-line `reason` field. It uses fewer tokens than a full chain of thought. When a stat looks wrong, I can read why the model chose it.
 
-The eval showed which Haiku answers tend to be wrong: "not an activity" with nothing else found, or an activity with no stat. An answer with that shape goes to Sonnet as a second check. Over the five days, 401 calls went to Haiku ($0.96) and 16 to Sonnet ($0.16).
+The eval showed which Haiku answers tend to be wrong: "not an activity" with nothing else found, or an activity with no stat. An answer with that shape goes to Sonnet as a second check. Over the five days, 401 calls went to Haiku ($0.96) and 16 went to Sonnet ($0.16).
 
 ## 6. Results
 
@@ -158,7 +172,7 @@ I sampled 50 real messages from my Telegram logs, translated the Korean ones to 
 
 Most misses were short or unclear messages. "Wait, I'll work a bit more and then sleep" was answered as chat and not logged. "3:20-5:30 symposium presentation", sent after the talk, was put on the calendar as a future event. The router prompt now judges a time with no tense against the clock. The Sonnet second check did not change any answer on this set, so its value is still unproven.
 
-Other tests passed.
+Other checks, all passed:
 
 - Four offline tests cover one question per plan, the recent-chat context, the end of the tutorial, and diary dates. They use a fake Telegram and a fake settings file, and never call the real API or touch my notes.
 - Modules with logic, such as the sponsor matcher, have a self-test run with `python -m processor.<name>`.
